@@ -28,3 +28,12 @@ tools/*.dll
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Update signing keys (NEVER commit!)
+.updater-keys/
+*.key
+*.key.pub
+
+# Local build leftovers
+*.bak
+build.log
