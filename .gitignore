@@ -1,0 +1,30 @@
+# Rust / Tauri build artifacts
+/target/
+**/*.rs.bk
+*.pdb
+*.exe
+*.msi
+*.nsis
+*.AppImage
+*.dmg
+
+# Local user data, license & backups (NEVER commit!)
+license.json
+*license*.json
+backups/
+logs/
+*.log
+*.bak
+*.nvram
+
+# External proprietary tools
+tools/*.exe
+tools/*.dll
+
+# IDE & OS junk
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
