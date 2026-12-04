@@ -2523,11 +2523,6 @@ async fn get_anticheat_info() -> Result<AntiCheatFull, String> {
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn migration_marker_path() -> PathBuf {
-    let local = std::env::var("LOCALAPPDATA").unwrap_or_else(|_| ".".into());
-    PathBuf::from(local).join("Uzi").join(".migrated_from_portable")
-}
-
 fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
@@ -2540,35 +2535,58 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::
     Ok(())
 }
 
-/// NSIS installs into per-user AppData and therefore starts in a fresh folder.
-/// Users who ran the old portable build have backups/, tools/, license.json and
-/// cosmetic settings next to their exe. If that legacy folder is detected on the
-/// very first launch of the installed build, copy it once so nothing is lost.
-fn migrate_portable_state_once() {
-    let marker = migration_marker_path();
-    if marker.exists() { return; }
+#[derive(Serialize)]
+struct ImportResult {
+    ok: bool,
+    copied_license: bool,
+    copied_backups: bool,
+    copied_tools: bool,
+    message: String,
+}
+
+/// Copies backups/, tools/ and license.json from an old portable Uzi folder into
+/// the installed (per-user) app folder. Triggered explicitly from the UI once.
+#[tauri::command]
+fn import_portable_data(app: tauri::AppHandle) -> ImportResult {
     let cur = exe_dir();
-    if let Some(parent) = marker.parent() { let _ = fs::create_dir_all(parent); }
-    let Some(legacy) = std::env::var("UZI_PORTABLE_DIR").ok().map(PathBuf::from).filter(|p| p.is_dir()) else {
-        let _ = fs::write(&marker, "no legacy dir");
-        return;
+    let mut res = ImportResult { ok: false, copied_license: false, copied_backups: false, copied_tools: false, message: String::new() };
+    let Some(src_dir) = rfd::FileDialog::new()
+        .set_title("Select the folder of the old portable Uzi.exe")
+        .pick_folder()
+    else {
+        res.message = "Отменено".into();
+        return res;
     };
-    if legacy == cur { return; }
+    if src_dir == cur || !src_dir.is_dir() {
+        res.message = "Это текущая папка приложения".into();
+        return res;
+    }
     let mut copied = 0usize;
     for name in ["backups", "tools"] {
-        let src = legacy.join(name);
-        let dst = cur.join(name);
-        if src.is_dir() && !dst.exists() {
-            if copy_dir_recursive(&src, &dst).is_ok() { copied += 1; }
+        let s = src_dir.join(name);
+        let d = cur.join(name);
+        if s.is_dir() {
+            let existed = d.exists();
+            let _ = copy_dir_recursive(&s, &d);
+            if !existed { copied += 1; }
+            if name == "backups" { res.copied_backups = true; }
+            if name == "tools" { res.copied_tools = true; }
         }
     }
-    let src_lic = legacy.join("license.json");
-    let dst_lic = cur.join("license.json");
-    if src_lic.is_file() && !dst_lic.exists() && fs::copy(&src_lic, &dst_lic).is_ok() { copied += 1; }
-    for stale in ["Uzi.exe", "SCEWINx64.exe"] {
-        let _ = fs::remove_file(legacy.join(stale));
+    let lic_src = src_dir.join("license.json");
+    let lic_dst = cur.join("license.json");
+    if lic_src.is_file() && !lic_dst.exists() && fs::copy(&lic_src, &lic_dst).is_ok() {
+        res.copied_license = true;
+        copied += 1;
     }
-    let _ = fs::write(&marker, format!("migrated {} item(s) from {}", copied, legacy.display()));
+    let _ = app.emit("portable-import-done", serde_json::json!({ "copied": copied }));
+    res.ok = copied > 0;
+    res.message = if copied > 0 {
+        format!("Импортировано объектов: {}", copied)
+    } else {
+        "Ничего не найдено для импорта".into()
+    };
+    res
 }
 
 #[derive(Serialize)]
@@ -2656,7 +2674,7 @@ fn main() {
         .plugin(tauri_plugin_process::init())
         .manage(state)
         .setup(|app| {
-            migrate_portable_state_once();
+            let _ = ();
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 let cpu = run_ps("(Get-CimInstance Win32_Processor | Select-Object -First 1).Name");
@@ -2686,7 +2704,7 @@ fn main() {
             get_power_schemes, set_power_scheme, delete_power_scheme, restore_default_power,
             get_pci_devices, set_msi_mode, get_installed_apps, uninstall_app, install_winget_app, check_catalog_installed, scan_installed_games, apply_game_preset,
             scan_cleanup, run_cleanup, get_anticheat_info, open_buy_page,
-            get_app_version, check_update, install_update, restart_app
+            get_app_version, check_update, install_update, restart_app, import_portable_data
         ])
         .run(tauri::generate_context!())
         .expect("error while running Uzi");

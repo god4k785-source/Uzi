@@ -1088,6 +1088,13 @@
                 <button class="btn btn-danger" onclick="deactivateKey()">Сбросить ключ</button>
               </div>
             </div>
+            <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
+              <div>
+                <div style="font-size:14px;font-weight:700;">Перенос данных из портативной версии</div>
+                <div style="font-size:12px;color:var(--muted);margin-top:4px;">Установленная версия хранит лицензию и бэкапы в своей папке. Если вы раньше пользовались <span class="mono">Uzi.exe</span> на рабочем столе — импортируйте <span class="mono">license.json</span>, <span class="mono">backups\</span> и <span class="mono">tools\</span>.</div>
+              </div>
+              <button class="btn btn-primary" onclick="importPortableData()">📁 Импортировать</button>
+            </div>
           </div>
         </section>
       </main>
@@ -2577,6 +2584,17 @@
         });
       }
 
+      window.importPortableData = async function() {
+        try {
+          const r = await _updInvoke('import_portable_data');
+          if (r && r.ok) {
+            showToast(r.message + ' — перезапустите приложение');
+            if (typeof loadLicense === 'function') loadLicense();
+          } else {
+            showToast(r && r.message ? r.message : 'Импорт отменён');
+          }
+        } catch (e) { showToast('Ошибка импорта: ' + e); }
+      };
       loadAppVersion();
       // Auto-check quietly ~2.5s after startup.
       setTimeout(() => { checkForUpdates(false); }, 2500);
