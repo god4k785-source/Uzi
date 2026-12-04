@@ -1,6 +1,6 @@
 [package]
 name = "uzi"
-version = "2.0.0"
+version = "2.0.1"
 description = "Uzi — Windows 10/11 System Optimizer"
 edition = "2021"
 
@@ -23,3 +23,4 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
