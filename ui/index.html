@@ -790,6 +790,25 @@
               <div><div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">💾</div><strong>Pagefile 8192 МБ</strong></div><p style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45;">Фиксированный файл подкачки против микрофризов.</p></div>
               <button class="btn btn-outline-green" onclick="setPagefile(8192)">Установить</button>
             </div>
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+              <div><div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">🎥</div><strong>GameDVR / Xbox Capture</strong></div><p style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45;">Отключает фоновую запись Xbox и оверлей Game Bar.</p></div>
+              <button class="btn btn-outline-green" onclick="toast('GameDVR')">Отключить</button>
+            </div>
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+              <div><div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">🖼</div><strong>Фикс MPO (мерцания)</strong></div><p style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45;">Убирает мерцания на нескольких мониторах (OverlayTestMode=5).</p></div>
+              <button class="btn btn-outline-green" onclick="toast('MPO')">Отключить MPO</button>
+            </div>
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+              <div><div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">🪟</div><strong>Оконные игры</strong></div><p style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45;">SwapEffectUpgradeEnable=1 — оптимизация вывода для оконного/безрамочного режима.</p></div>
+              <button class="btn btn-outline-green" onclick="toast('Windowed')">Включить</button>
+            </div>
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+              <div><div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">⛶</div><strong>Fullscreen Optimizations (точечно)</strong></div><p style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45;">Отключает FSO для конкретной игры по имени EXE.</p></div>
+              <div style="display:flex;gap:8px;">
+                <input id="fso-exe" class="input-dark" type="text" placeholder="cs2.exe" style="flex:1;min-width:0;" />
+                <button class="btn btn-outline-green" onclick="setFso()">Откл.</button>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -889,6 +908,144 @@
           </div>
         </section>
 
+        <!-- VBS / MEMORY INTEGRITY -->
+        <section class="page" data-page="vbs">
+          <div class="page-hdr">
+            <div><h2 class="page-title">VBS и Целостность памяти</h2><p class="page-sub">Защита на основе виртуализации (VBS) и HVCI / Memory Integrity</p></div>
+            <button class="btn" onclick="loadVbs()">↻ Обновить</button>
+          </div>
+          <div class="grid-3">
+            <div class="card"><div class="kpi-t">ЦЕЛОСТНОСТЬ ПАМЯТИ (HVCI)</div><div class="kpi-v" id="vbs-hvci" style="font-size:16px;">—</div></div>
+            <div class="card"><div class="kpi-t">VBS (ГИПЕРВИЗОР)</div><div class="kpi-v" id="vbs-run" style="font-size:16px;">—</div></div>
+            <div class="card"><div class="kpi-t">СТАТУС</div><div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5;" id="vbs-status">—</div></div>
+          </div>
+          <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:14px;">
+            <div>
+              <div style="font-size:14px;font-weight:700;">Целостность памяти (HVCI)</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:4px;">Выключение даёт +5–15% к производительности CPU, но снижает защиту ядра. Требует перезагрузки.</div>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn btn-danger" onclick="setMemoryIntegrity(false)">Отключить</button>
+              <button class="btn btn-outline-green" onclick="setMemoryIntegrity(true)">Включить</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- INPUT LATENCY & CACHE -->
+        <section class="page" data-page="latency">
+          <div class="page-hdr"><div><h2 class="page-title">Латентность ввода и кэш</h2><p class="page-sub">USB/мышь, очистка Standby List и Shader Cache, MMCSS-приоритеты</p></div></div>
+          <div class="grid-3">
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+              <div><div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">🖱</div><strong>USB и мышь 1:1</strong></div><p style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45;">Отключает акселерацию, сон USB-портов и энергосбережение контроллеров.</p></div>
+              <button class="btn btn-outline-green" onclick="applyUsbMouse()">Применить</button>
+            </div>
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+              <div><div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">💧</div><strong>Очистка Standby List</strong></div><p style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45;">Сбрасывает кэш ожидающей ОЗУ — освобождает память без перезагрузки.</p></div>
+              <button class="btn btn-outline-green" onclick="purgeStandby()">Очистить</button>
+            </div>
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:12px;">
+              <div><div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">🔧</div><strong>Shader Cache</strong></div><p style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.45;">Удаляет DXCache NVIDIA/AMD и DirectX для чистого рендера после обновления драйвера.</p></div>
+              <button class="btn btn-outline-green" onclick="purgeShader()">Очистить</button>
+            </div>
+          </div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+              <div style="font-size:14px;font-weight:700;">MMCSS — профиль мультимедиа-планировщика</div>
+              <div style="display:flex;gap:8px;">
+                <button class="btn" onclick="applyMmcss('off')">По умолчанию</button>
+                <button class="btn" onclick="applyMmcss('balanced')">Сбалансированный</button>
+                <button class="btn btn-primary" onclick="applyMmcss('gaming')">Игровой (макс)</button>
+              </div>
+            </div>
+            <table><thead><tr><th>Задача</th><th>GPU Priority</th><th>Priority</th><th>Scheduling</th><th>SFIO</th></tr></thead><tbody id="mmcss-rows">
+              <tr><td colspan="5" style="color:var(--muted);">Загрузка...</td></tr>
+            </tbody></table>
+          </div>
+        </section>
+
+        <!-- DYNAMIC GAME BOOSTER -->
+        <section class="page" data-page="gaming">
+          <div class="page-hdr">
+            <div><h2 class="page-title">Динамический Game Booster</h2><p class="page-sub">Следит за запуском игр и временно поднимает приоритет + привязывает к P-ядрам</p></div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <label class="switch"><input type="checkbox" id="booster-toggle" onchange="toggleBooster(this.checked)" /><span class="slider"></span></label>
+              <span style="font-size:12px;color:var(--muted);">Авто-бустер</span>
+            </div>
+          </div>
+          <div class="card">
+            <div class="grid-3">
+              <div class="tile"><div class="kpi-t">СОСТОЯНИЕ</div><div class="kpi-v" style="font-size:16px;" id="booster-state">—</div></div>
+              <div class="tile"><div class="kpi-t">АКТИВНАЯ ИГРА</div><div class="kpi-v" style="font-size:16px;" id="booster-game">—</div></div>
+              <div class="tile"><div class="kpi-t">МАСКА ЯДЕР</div><div class="kpi-v mono" style="font-size:16px;color:var(--accent);" id="booster-mask">—</div></div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:14px;align-items:center;">
+              <input id="booster-games" class="input-dark" type="text" placeholder="cs2.exe, VALORANT-Win64-Shipping.exe, RustClient.exe" style="flex:1;" />
+              <button class="btn btn-primary" onclick="runBoosterTick()">Проверить сейчас</button>
+            </div>
+            <div style="margin-top:14px;">
+              <div class="kpi-t" style="margin-bottom:6px;">ЖУРНАЛ СОБЫТИЙ</div>
+              <div class="mono" id="booster-events" style="font-size:11.5px;color:#d4d4d8;line-height:1.6;max-height:180px;overflow-y:auto;">—</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- P-CORES / X3D AFFINITY -->
+        <section class="page" data-page="pcore">
+          <div class="page-hdr">
+            <div><h2 class="page-title">P-Cores / X3D и Affinity</h2><p class="page-sub">Гибридная топология Intel P/E-ядер и AMD 3D V-Cache — точная привязка игр</p></div>
+            <button class="btn" onclick="loadTopology()">↻ Обновить</button>
+          </div>
+          <div class="card">
+            <div class="grid-4">
+              <div class="tile"><div class="kpi-t">ПРОЦЕССОР</div><div style="font-size:12px;font-weight:700;margin-top:4px;" id="topo-cpu">—</div></div>
+              <div class="tile"><div class="kpi-t">ЯДРА / ПОТОКИ</div><div class="kpi-v mono" style="font-size:16px;" id="topo-cores">—</div></div>
+              <div class="tile"><div class="kpi-t">L3 КЭШ</div><div class="kpi-v mono" style="font-size:16px;" id="topo-l3">—</div></div>
+              <div class="tile"><div class="kpi-t">ТИП</div><div class="kpi-v" style="font-size:14px;" id="topo-type">—</div></div>
+            </div>
+            <div class="grid-2" style="margin-top:14px;">
+              <div class="tile"><div class="kpi-t">P-ЯДРА (производительные)</div><div class="mono" style="font-size:13px;margin-top:4px;color:var(--accent);" id="topo-p">—</div><div class="mono" style="font-size:11px;color:var(--muted);" id="topo-pmask">—</div></div>
+              <div class="tile"><div class="kpi-t">E-ЯДРА (энергоэффективные)</div><div class="mono" style="font-size:13px;margin-top:4px;" id="topo-e">—</div><div class="mono" style="font-size:11px;color:var(--muted);" id="topo-emask">—</div></div>
+            </div>
+          </div>
+          <div class="card">
+            <div style="font-size:14px;font-weight:700;margin-bottom:10px;">Привязка игр к ядрам</div>
+            <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;">
+              <input id="pcore-games" class="input-dark" type="text" placeholder="cs2.exe, dota2.exe, RustClient.exe" style="flex:1;" />
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-primary" onclick="applyAffinity('pcore')">Только P-ядра (P-Cores)</button>
+              <button class="btn" onclick="applyAffinity('all')">Все ядра</button>
+              <button class="btn" onclick="applyAffinity('background')">E-ядра (для фона)</button>
+            </div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:10px;line-height:1.5;">Для X3D-процессоров (AMD 3D V-Cache) привязка к домену с расширенным L3 даёт лучший 1% Low в играх. Для Intel гибридных — P-ядра дают максимум FPS.</div>
+          </div>
+        </section>
+
+        <!-- HARDWARE DIAGNOSTICS: REBAR / XMP / REFRESH -->
+        <section class="page" data-page="hwdiag">
+          <div class="page-hdr"><div><h2 class="page-title">ReBAR / XMP / Частота развёртки</h2><p class="page-sub">Диагностика Resizable BAR, профиля памяти XMP/EXPO и герцовки монитора</p></div><button class="btn" onclick="loadHwDiag()">↻ Проверить всё</button></div>
+          <div class="grid-3">
+            <div class="card">
+              <div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">🎛</div><strong>Resizable BAR</strong></div>
+              <div class="kpi-v mono" style="font-size:18px;margin-top:12px;color:var(--accent);" id="rebar-size">—</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5;" id="rebar-hint">—</div>
+            </div>
+            <div class="card">
+              <div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">🧠</div><strong>XMP / EXPO</strong></div>
+              <div class="kpi-v mono" style="font-size:18px;margin-top:12px;color:var(--accent);" id="xmp-speed">—</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5;" id="xmp-hint">—</div>
+            </div>
+            <div class="card">
+              <div style="display:flex;align-items:center;gap:10px;"><div class="ico-box">🖥</div><strong>Частота развёртки</strong></div>
+              <div class="kpi-v mono" style="font-size:18px;margin-top:12px;color:var(--accent);" id="hz-val">—</div>
+              <div style="font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5;" id="hz-hint">—</div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="kpi-t" style="margin-bottom:8px;">МОДУЛИ ПАМЯТИ</div>
+            <div id="xmp-modules" style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted);">—</div>
+          </div>
+        </section>
         <!-- APPS (WINGET) -->
         <section class="page" data-page="apps">
           <div class="page-hdr"><div><h2 class="page-title">Программы</h2><p class="page-sub">Быстрая установка популярных приложений через Winget</p></div></div>
@@ -1107,6 +1264,7 @@
     window.__uziPlan = 'FREE';
     const navReqPlan = {
       tweaks: 'PLUS', power: 'PLUS', interrupts: 'PLUS', cores: 'PLUS', startup: 'PLUS',
+      vbs: 'PLUS', latency: 'PLUS', gaming: 'PLUS', pcore: 'MAX',
       affinity: 'MAX', backup: 'MAX'
     };
     function esc(v) { return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
@@ -1120,10 +1278,10 @@
     }
     const groups = [
       ['Основное', [['home','Главная', ''], ['plans','Тарифы', '']]],
-      ['Мониторинг', [['bench','Бенчмарк', ''], ['disks','Здоровье дисков', ''], ['procs','Процессы', ''], ['display','Дисплей', ''], ['diag','Сеть', '']]],
-      ['Оптимизация', [['tweaks','Твики', ''], ['fixes','Фиксы', ''], ['power','Электропитание', ''], ['interrupts','Прерывания', ''], ['cores','Резервация ядер', '']]],
+      ['Мониторинг', [['bench','Бенчмарк', ''], ['disks','Здоровье дисков', ''], ['procs','Процессы', ''], ['display','Дисплей', ''], ['diag','Сеть', ''], ['hwdiag','ReBAR / XMP / Гц', '']]],
+      ['Оптимизация', [['tweaks','Твики', ''], ['fixes','Фиксы', ''], ['vbs','VBS / Защита', ''], ['power','Электропитание', ''], ['interrupts','Прерывания', ''], ['cores','Резервация ядер', ''], ['latency','Ввод и кэш', '']]],
       ['Приложения', [['startup','Автозагрузка', ''], ['apps','Программы', ''], ['installed','Установленные', ''], ['cleanup','Очистка', ''], ['backup','Бэкап и Логи', '']]],
-      ['Игры', [['affinity','Мои игры', ''], ['bios','Anti-Cheat и BIOS', '']]]
+      ['Игры', [['affinity','Мои игры', ''], ['gaming','Игровой буст', ''], ['pcore','P-Cores / X3D', ''], ['bios','Anti-Cheat и BIOS', '']]]
     ];
 
     const tweakDefs = [
@@ -1184,7 +1342,12 @@
       cleanup: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/><path d="M10 10v6M14 10v6"/>',
       backup: '<path d="M12 2l7 3v6c0 5-3.2 8.7-7 10-3.8-1.3-7-5-7-10V5z"/><path d="M9.5 12l2 2 3.5-4"/>',
       affinity: '<rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4"/><circle cx="15.5" cy="11" r=".8" fill="currentColor"/><circle cx="17.5" cy="13" r=".8" fill="currentColor"/>',
-      bios: '<rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
+      bios: '<rect x="4" y="11" width="16" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+      hwdiag: '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+      vbs: '<path d="M12 2l8 3v7c0 5-3.5 8-8 10-4.5-2-8-5-8-10V5z"/><path d="M9 12l2 2 4-4"/>',
+      latency: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+      gaming: '<rect x="2" y="7" width="20" height="10" rx="5"/><path d="M7 12h3M8.5 10.5v3"/><circle cx="16" cy="11" r=".9" fill="currentColor"/><circle cx="18" cy="13" r=".9" fill="currentColor"/>',
+      pcore: '<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5" fill="currentColor" opacity="0.4"/>'
     };
 
     const enSections = {
@@ -1196,7 +1359,9 @@
       procs: 'Processes', display: 'Display', diag: 'Network', tweaks: 'Tweaks',
       fixes: 'Fixes', power: 'Power', interrupts: 'Interrupts', cores: 'Core Parking',
       startup: 'Startup', apps: 'Apps', installed: 'Installed', cleanup: 'Cleanup',
-      backup: 'Backup & Logs', affinity: 'My Games', bios: 'Anti-Cheat & BIOS'
+      backup: 'Backup & Logs', affinity: 'My Games', bios: 'Anti-Cheat & BIOS',
+      hwdiag: 'ReBAR / XMP / Hz', vbs: 'VBS / Protection', latency: 'Input & Cache',
+      gaming: 'Game Boost', pcore: 'P-Cores / X3D'
     };
     const enPageTitles = {
       home: 'Home', plans: 'Uzi Plans', bench: 'Hardcore Benchmark', disks: 'Drive Health',
@@ -1205,7 +1370,9 @@
       interrupts: 'Hardware Interrupts', cores: 'Core Parking', startup: 'Startup Apps',
       apps: 'App Store (Winget)', installed: 'Installed Programs', cleanup: 'System Cleanup',
       backup: 'Backup & Rollback', affinity: 'My Games & Presets', bios: 'Anti-Cheat & BIOS / UEFI',
-      logs: 'Change Logs', account: 'Account'
+      logs: 'Change Logs', account: 'Account',
+      hwdiag: 'ReBAR / XMP / Refresh Rate', vbs: 'VBS & Memory Integrity',
+      latency: 'Input Latency & Cache', gaming: 'Dynamic Game Booster', pcore: 'P-Cores / X3D Affinity'
     };
     const ruPageTitles = {};
     document.addEventListener('DOMContentLoaded', () => {
@@ -2127,6 +2294,128 @@
         else if (id === 'backup') loadBackups();
         else if (id === 'logs') syncSys();
         else if (id === 'account') loadLicense();
+        else if (id === 'vbs') loadVbs();
+        else if (id === 'latency') loadMmcss();
+        else if (id === 'gaming') loadBooster();
+        else if (id === 'pcore') loadTopology();
+        else if (id === 'hwdiag') loadHwDiag();
+      };
+
+      // ===== NEW MODULES: VBS / latency / booster / topology / hwdiag =====
+      window.loadVbs = async function() {
+        try {
+          const s = await inv('get_vbs_state');
+          document.getElementById('vbs-hvci').textContent = s.hvci_enabled ? 'Включена' : 'Выключена';
+          document.getElementById('vbs-hvci').style.color = s.hvci_enabled ? 'var(--green)' : 'var(--rose)';
+          document.getElementById('vbs-run').textContent = s.vbs_running ? 'Работает' : 'Выключен';
+          document.getElementById('vbs-run').style.color = s.vbs_running ? 'var(--green)' : 'var(--muted)';
+          document.getElementById('vbs-status').textContent = s.status;
+        } catch (e) {}
+      };
+      window.setMemoryIntegrity = async function(enabled) {
+        if (!requirePlanUI('PLUS')) return;
+        try {
+          const msg = await inv('set_memory_integrity', { enabled });
+          showToast(msg); loadVbs();
+          askReboot('Изменения HVCI применятся после перезагрузки. Перезагрузить сейчас?');
+        } catch (e) { showToast('Ошибка: ' + e); }
+      };
+
+      window.applyUsbMouse = async function() {
+        if (!requirePlanUI('PLUS')) return;
+        try { showToast(await inv('apply_usb_mouse_latency')); syncSys(); } catch (e) { showToast('Ошибка: ' + e); }
+      };
+      window.purgeStandby = async function() {
+        if (!requirePlanUI('PLUS')) return;
+        showToast('Очистка Standby List...');
+        try { showToast(await inv('purge_standby_list')); loadProcs(); syncSys(); } catch (e) { showToast('Ошибка: ' + e); }
+      };
+      window.purgeShader = async function() {
+        if (!requirePlanUI('PLUS')) return;
+        showToast('Очистка Shader Cache...');
+        try { showToast(await inv('purge_shader_cache')); } catch (e) { showToast('Ошибка: ' + e); }
+      };
+
+      window.loadMmcss = async function() {
+        const tb = document.getElementById('mmcss-rows');
+        if (!tb) return;
+        try {
+          const rows = await inv('get_mmcss_profiles');
+          tb.innerHTML = rows.map(r => `<tr>
+            <td style="font-weight:600;">${esc(r.task)}</td>
+            <td class="mono">${r.gpu_priority}</td>
+            <td class="mono">${r.priority}</td>
+            <td class="mono">${esc(r.scheduling)}</td>
+            <td class="mono">${esc(r.sfio)}</td>
+          </tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted);">Нет данных</td></tr>';
+        } catch (e) {}
+      };
+      window.applyMmcss = async function(level) {
+        if (!requirePlanUI('PLUS')) return;
+        try { showToast(await inv('apply_mmcss_profile', { level })); loadMmcss(); } catch (e) { showToast('Ошибка: ' + e); }
+      };
+
+      window.loadBooster = async function() {
+        try {
+          const games = (document.getElementById('booster-games').value || 'cs2.exe, VALORANT-Win64-Shipping.exe, RustClient.exe').split(',');
+          const s = await inv('game_booster_tick', { games });
+          document.getElementById('booster-state').textContent = s.enabled ? (s.active ? '● Игра активна' : '○ Ожидание') : 'Выключен';
+          document.getElementById('booster-state').style.color = s.active ? 'var(--green)' : 'var(--muted)';
+          document.getElementById('booster-game').textContent = s.game || '—';
+          document.getElementById('booster-mask').textContent = s.applied_mask || '—';
+          document.getElementById('booster-events').innerHTML = (s.events || []).length ? s.events.map(x => esc(x)).join('<br>') : '—';
+        } catch (e) {}
+      };
+      window.toggleBooster = async function(enabled) {
+        if (enabled && !requirePlanUI('PLUS')) { document.getElementById('booster-toggle').checked = false; return; }
+        try { await inv('set_game_booster', { enabled }); showToast('Game Booster: ' + (enabled ? 'включён' : 'выключен')); loadBooster(); } catch (e) { showToast('Ошибка: ' + e); }
+      };
+      window.runBoosterTick = async function() { await loadBooster(); showToast('Проверка выполнена'); };
+      window.setFso = async function() {
+        if (!requirePlanUI('MAX')) return;
+        const el = document.getElementById('fso-exe');
+        const exe = (el.value || '').trim();
+        if (!exe) return showToast('Укажите имя EXE');
+        try { showToast(await inv('set_fso_for_exe', { exe, disabled: true })); } catch (e) { showToast('Ошибка: ' + e); }
+      };
+
+      window.loadTopology = async function() {
+        try {
+          const t = await inv('get_cpu_topology');
+          document.getElementById('topo-cpu').textContent = t.cpu_name;
+          document.getElementById('topo-cores').textContent = t.physical_cores + ' / ' + t.logical_threads;
+          document.getElementById('topo-l3').textContent = t.l3_mb + ' МБ';
+          document.getElementById('topo-type').textContent = (t.hybrid ? 'Гибридный' : 'Однородный') + (t.has_3d_vcache ? ' • X3D' : '') + (t.has_smt ? ' • SMT' : '');
+          document.getElementById('topo-p').textContent = t.p_cores;
+          document.getElementById('topo-pmask').textContent = t.p_mask_hex;
+          document.getElementById('topo-e').textContent = t.e_cores;
+          document.getElementById('topo-emask').textContent = t.e_mask_hex;
+        } catch (e) {}
+      };
+      window.applyAffinity = async function(mode) {
+        if (!requirePlanUI('MAX')) return;
+        const exes = (document.getElementById('pcore-games').value || '').split(',').map(x => x.trim()).filter(Boolean);
+        if (!exes.length) return showToast('Укажите имена EXE через запятую');
+        try {
+          const r = await inv('apply_core_affinity', { exes, mode });
+          showToast(r.message);
+        } catch (e) { showToast('Ошибка: ' + e); }
+      };
+
+      window.loadHwDiag = async function() {
+        try {
+          const [rebar, xmp, hz] = await Promise.all([inv('detect_rebar'), inv('detect_xmp'), inv('detect_refresh_rate')]);
+          document.getElementById('rebar-size').textContent = rebar.bar_size_mb + ' МБ';
+          document.getElementById('rebar-size').style.color = rebar.rebar_enabled ? 'var(--green)' : 'var(--amber)';
+          document.getElementById('rebar-hint').textContent = rebar.hint;
+          document.getElementById('xmp-speed').textContent = xmp.configured_mt_s + ' MT/s';
+          document.getElementById('xmp-speed').style.color = xmp.xmp_enabled ? 'var(--green)' : 'var(--amber)';
+          document.getElementById('xmp-hint').textContent = xmp.hint;
+          document.getElementById('hz-val').textContent = hz.current_hz + ' Гц';
+          document.getElementById('hz-val').style.color = hz.current_hz >= hz.max_hz - 5 ? 'var(--green)' : 'var(--amber)';
+          document.getElementById('hz-hint').textContent = hz.hint;
+          document.getElementById('xmp-modules').innerHTML = (xmp.modules || []).map(m => `<div class="row-item" style="padding:8px 12px;">${esc(m)}</div>`).join('') || '—';
+        } catch (e) {}
       };
 
       window.toast = async function(m) {
@@ -2143,6 +2432,9 @@
           else if (m === 'Pick SCEWIN') { if (!requirePlanUI('MAX')) return; res = (await inv('pick_scewin')) ? 'SCEWINx64.exe импортирован' : 'Отменено'; }
           else if (m === 'NVRAM Dump') { if (!requirePlanUI('MAX')) return; res = await inv('export_nvram'); }
           else if (m === 'Reboot UEFI') { if (!requirePlanUI('MAX')) return; await inv('reboot_to_bios'); res = 'Перезагрузка в UEFI...'; }
+          else if (m === 'GameDVR') { if (!requirePlanUI('PLUS')) return; res = await inv('set_gamedvr', { enabled: false }); }
+          else if (m === 'MPO') { if (!requirePlanUI('PLUS')) return; res = await inv('set_mpo_fix', { enabled: true }); }
+          else if (m === 'Windowed') { if (!requirePlanUI('PLUS')) return; res = await inv('set_windowed_optimizations', { enabled: true }); }
           if (res) showToast(res);
           syncSys();
         } catch (e) { showToast('Ошибка: ' + e); }
@@ -2295,7 +2587,10 @@
         MAX: [
           { id: 'max_games', title: 'Профили 6 киберспортивных игр', desc: 'Высокий приоритет CPU для CS2, Valorant, RobRun, Dota 2, Fortnite и Rust.' },
           { id: 'max_hw', title: 'Задержки USB/PCIe и I/O буфер', desc: 'Отключает сон USB-портов, PCIe ASPM и увеличивает IoPageLockLimit.' },
-          { id: 'max_backup', title: 'Авто-бэкап реестра перед тюнингом', desc: 'Сохраняет точку восстановления перед применением изменений.' }
+          { id: 'max_backup', title: 'Авто-бэкап реестра перед тюнингом', desc: 'Сохраняет точку восстановления перед применением изменений.' },
+          { id: 'max_pcore', title: 'P-Cores / X3D привязка', desc: 'Сажает игры на производительные ядра (Intel P-ядра / AMD 3D V-Cache домен).' },
+          { id: 'max_gamedvr_off', title: 'GameDVR + MPO фикс', desc: 'Отключает фоновую запись Xbox и мерцания MPO.' },
+          { id: 'max_fso', title: 'Fullscreen Optimizations OFF (глобально)', desc: 'Отключает FSO для честного эксклюзива и минимального инпут-лага.' }
         ]
       };
       let activeBoostTier = 'FREE';

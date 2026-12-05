@@ -16,6 +16,8 @@ use winreg::RegKey;
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
+mod tweaks;
+
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 struct AppState {
@@ -369,10 +371,30 @@ async fn run_custom_boost(tier: String, modules: Vec<String>, state: tauri::Stat
                     n += 1;
                 }
                 "max_backup" if t_c == "MAX" => {
-                    let bak_dir = exe_dir().join("backups");
-                    let _ = fs::create_dir_all(&bak_dir);
-                    let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-                    run_cmd(&format!(r#"reg export "HKCU\Control Panel\Mouse" "{}" /y >nul 2>&1"#, bak_dir.join(format!("boost_{}.reg", ts)).display()));
+                    export_tweak_keys(&format!("boost_{}", now_secs()));
+                    n += 1;
+                }
+                "max_pcore" if t_c == "MAX" => {
+                    let topo = crate::tweaks::detect_topology();
+                    let mask = crate::tweaks::threads_to_mask(&topo.game_threads());
+                    for exe in ["cs2.exe", "VALORANT-Win64-Shipping.exe", "RobRun.exe", "dota2.exe", "FortniteClient-Win64-Shipping.exe", "RustClient.exe"] {
+                        let name = exe.trim_end_matches(".exe");
+                        run_ps(&format!("Get-Process -Name '{}' -EA SilentlyContinue | ForEach-Object {{ try {{ $_.ProcessorAffinity = [IntPtr]{} }} catch {{}} }}", name, mask as i64));
+                    }
+                    n += 1;
+                }
+                "max_gamedvr_off" if t_c == "MAX" => {
+                    if let Ok((k, _)) = hkcu.create_subkey(r"System\GameConfigStore") { let _ = k.set_value("GameDVR_Enabled", &0u32); }
+                    if let Ok((k, _)) = hkcu.create_subkey(r"Software\Microsoft\Windows\CurrentVersion\GameDVR") { let _ = k.set_value("AppCaptureEnabled", &0u32); }
+                    if let Ok((k, _)) = hklm.create_subkey(r"SOFTWARE\Microsoft\Windows\Dwm") { let _ = k.set_value("OverlayTestMode", &5u32); }
+                    n += 1;
+                }
+                "max_fso" if t_c == "MAX" => {
+                    if let Ok((k, _)) = hkcu.create_subkey(r"System\GameConfigStore") {
+                        let _ = k.set_value("GameDVR_FSEBehaviorMode", &2u32);
+                        let _ = k.set_value("GameDVR_HonorUserFSEBehaviorMode", &1u32);
+                        let _ = k.set_value("GameDVR_DXGIHonorFSEWindowsCompatible", &1u32);
+                    }
                     n += 1;
                 }
                 _ => {}
@@ -1367,6 +1389,78 @@ struct BackupItem {
     size_kb: u64,
 }
 
+/// Ключи реестра, которые меняют твики. Их бэкапим перед первой правкой,
+/// иначе откат «на дефолт» затирает собственные настройки пользователя.
+const TWEAK_BACKUP_KEYS: &[&str] = &[
+    r"HKCU\Control Panel\Mouse",
+    r"HKCU\Control Panel\Desktop",
+    r"HKCU\Control Panel\Desktop\WindowMetrics",
+    r"HKCU\Control Panel\Accessibility\StickyKeys",
+    r"HKCU\System\GameConfigStore",
+    r"HKCU\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}",
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\PushNotifications",
+    r"HKCU\Software\Microsoft\Clipboard",
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Search",
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications",
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+    r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced",
+    r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\kernel",
+    r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management",
+    r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Power",
+    r"HKLM\SYSTEM\CurrentControlSet\Control\FileSystem",
+    r"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers",
+    r"HKLM\SYSTEM\CurrentControlSet\Control\PriorityControl",
+    r"HKLM\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling",
+    r"HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity",
+    r"HKLM\SYSTEM\CurrentControlSet\Services\SysMain",
+    r"HKLM\SYSTEM\CurrentControlSet\Services\USB",
+    r"HKLM\SYSTEM\CurrentControlSet\Services\DiagTrack",
+    r"HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection",
+    r"HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search",
+    r"HKLM\SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization",
+    r"HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting",
+    r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile",
+    r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\csrss.exe",
+    r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\dwm.exe",
+];
+
+fn backup_dir() -> PathBuf {
+    let dir = exe_dir().join("backups");
+    let _ = fs::create_dir_all(&dir);
+    dir
+}
+
+/// Экспортирует все ключи, затрагиваемые твиками, в `<prefix>_NN_<slug>.reg`.
+/// Возвращает количество созданных файлов.
+fn export_tweak_keys(prefix: &str) -> usize {
+    let dir = backup_dir();
+    let mut script = String::new();
+    for (i, key) in TWEAK_BACKUP_KEYS.iter().enumerate() {
+        let slug: String = key.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let slug = &slug[slug.len().saturating_sub(24)..];
+        let file = dir.join(format!("{}_{:02}_{}.reg", prefix, i, slug));
+        script.push_str(&format!("reg export \"{}\" \"{}\" /y | Out-Null\n", key, file.display()));
+    }
+    run_ps(&script);
+    fs::read_dir(&dir).map(|entries| {
+        entries.flatten()
+            .filter(|e| e.file_name().to_str().map(|n| n.starts_with(prefix)).unwrap_or(false))
+            .count()
+    }).unwrap_or(0)
+}
+
+/// Один бэкап перед самой первой правкой реестра (если его ещё нет).
+fn ensure_pre_tweak_backup() {
+    let dir = backup_dir();
+    let exists = fs::read_dir(&dir).map(|entries| {
+        entries.flatten()
+            .any(|e| e.file_name().to_str().map(|n| n.starts_with("pre_tweak_")).unwrap_or(false))
+    }).unwrap_or(false);
+    if !exists {
+        export_tweak_keys(&format!("pre_tweak_{}", now_secs()));
+    }
+}
+
 #[tauri::command]
 async fn list_backups() -> Result<Vec<BackupItem>, String> {
     tauri::async_runtime::spawn_blocking(|| {
@@ -1392,17 +1486,15 @@ async fn list_backups() -> Result<Vec<BackupItem>, String> {
 #[tauri::command]
 async fn create_backup(state: tauri::State<'_, AppState>) -> Result<String, String> {
     require_plan("MAX")?;
-    let fname = tauri::async_runtime::spawn_blocking(|| {
-        let bak_dir = exe_dir().join("backups");
-        let _ = fs::create_dir_all(&bak_dir);
-        let ts = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let reg_file = bak_dir.join(format!("uzi_backup_{}.reg", ts));
-        let pow_file = bak_dir.join(format!("power_scheme_{}.pow", ts));
-        run_cmd(&format!("reg export \"HKCU\\Control Panel\\Mouse\" \"{}\" /y >nul 2>&1", reg_file.display()));
+    let ts = now_secs();
+    let reg_files = tauri::async_runtime::spawn_blocking(move || {
+        let dir = backup_dir();
+        let count = export_tweak_keys(&format!("uzi_backup_{}", ts));
+        let pow_file = dir.join(format!("power_scheme_{}.pow", ts));
         run_cmd(&format!("powercfg /export \"{}\" SCHEME_CURRENT >nul 2>&1", pow_file.display()));
-        format!("uzi_backup_{}.reg", ts)
+        count
     }).await.map_err(|e| e.to_string())?;
-    let msg = format!("Backup created: {}", fname);
+    let msg = format!("Создан бэкап: {} ключей реестра + снимок схемы питания (uzi_backup_{}).", reg_files, ts);
     state.log(&msg);
     Ok(msg)
 }
@@ -1445,6 +1537,10 @@ struct LicenseData {
     signature: String,
     #[serde(default)]
     activation_proof: String,
+    /// Полный ключ активации (v3). Позволяет перепроверять Ed25519-подпись
+    /// при каждом запуске, а не доверять полям самого файла.
+    #[serde(default)]
+    token: String,
 }
 
 fn make_activation_proof(key_masked: &str, hwid: &str, act_ts: u64, exp_ts: u64) -> String {
@@ -1455,7 +1551,8 @@ fn make_activation_proof(key_masked: &str, hwid: &str, act_ts: u64, exp_ts: u64)
     format!("ACT-{}-{}-{}-{}-{:08X}", key_id, hwid_s, act_ts, exp_ts, (a & 0xFFFFFFFF) as u32)
 }
 
-const LICENSE_SERVER_URL: &str = "https://uzi-license.YOUR_SUBDOMAIN.workers.dev";
+// Активация полностью офлайн: единственный источник доверия — Ed25519-подпись
+// самого ключа UZI1-... Серверного подтверждения нет (заглушка удалена).
 
 const UZI_ED25519_PUB: [u8; 32] = [
     0x4b, 0x32, 0x17, 0x8a, 0xff, 0x1a, 0x67, 0xab,
@@ -1502,6 +1599,120 @@ fn get_hwid() -> String {
     "UZI-LOCAL-HWID".into()
 }
 
+// --- Лицензия: разбор и проверка ключа ---------------------------------------
+
+fn now_secs() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Проверяет Ed25519-подпись ключа UZI1-... и возвращает (тариф, дни, key_id).
+/// Единственная функция, которой доверяют и активация, и загрузка license.json.
+fn parse_license_key(key: &str) -> Result<(String, u32, String), String> {
+    let token = key.trim().strip_prefix("UZI1-")
+        .ok_or_else(|| "Неверный формат ключа. Используйте ключ вида UZI1-...".to_string())?;
+    let raw = decode_b64url(token).filter(|b| b.len() == 72)
+        .ok_or_else(|| "Повреждённый или неверный лицензионный ключ.".to_string())?;
+    let payload = &raw[0..8];
+    let sig_bytes: [u8; 64] = raw[8..72].try_into().map_err(|_| "Invalid signature length".to_string())?;
+    let vk = VerifyingKey::from_bytes(&UZI_ED25519_PUB).map_err(|e| e.to_string())?;
+    let sig = Signature::from_bytes(&sig_bytes);
+
+    let mut signed_msg = Vec::with_capacity(5 + 8);
+    signed_msg.extend_from_slice(b"UZI1:");
+    signed_msg.extend_from_slice(payload);
+
+    if vk.verify(&signed_msg, &sig).is_err() || payload[0] != 0x01 {
+        return Err("Подпись лицензионного ключа недействительна.".to_string());
+    }
+
+    let plan = match payload[1] {
+        1 => "PLUS",
+        2 => "MAX",
+        _ => return Err("Неизвестный тариф ключа.".to_string()),
+    }.to_string();
+    let days = u16::from_be_bytes([payload[2], payload[3]]) as u32;
+    let key_id = format!("{:02X}{:02X}{:02X}{:02X}", payload[4], payload[5], payload[6], payload[7]);
+    Ok((plan, days, key_id))
+}
+
+fn ts_from_activated_at(s: &str) -> u64 {
+    s.strip_prefix("TS-").and_then(|x| x.parse().ok()).unwrap_or(0)
+}
+
+/// Первое появление ключа на этой машине (HKLM, переживает удаление license.json).
+fn first_seen(key_id: &str) -> Option<u64> {
+    RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(format!(r"SOFTWARE\Uzi\Activation\{}", key_id)).ok()
+        .and_then(|k| k.get_value::<u64, _>("first_seen").ok())
+}
+
+/// Возвращает авторитетную дату активации ключа, фиксируя её при первом запуске.
+fn remember_first_seen(key_id: &str, now: u64) -> u64 {
+    if let Some(seen) = first_seen(key_id) { return seen; }
+    let path = format!(r"SOFTWARE\Uzi\Activation\{}", key_id);
+    if let Ok((k, _)) = RegKey::predef(HKEY_LOCAL_MACHINE).create_subkey(&path) {
+        let _ = k.set_value("first_seen", &now);
+        let _ = k.set_value("hwid", &get_hwid());
+    }
+    now
+}
+
+fn activation_start(key_id: &str, stored: &str, now: u64) -> u64 {
+    let from_file = match ts_from_activated_at(stored) { 0 => now, v => v };
+    match first_seen(key_id) {
+        Some(seen) => from_file.min(seen),
+        None => from_file,
+    }
+}
+
+fn with_proof(mut d: LicenseData) -> LicenseData {
+    let ts = ts_from_activated_at(&d.activated_at);
+    d.activation_proof = make_activation_proof(&d.key_masked, &d.hwid, ts, d.expires_at);
+    d
+}
+
+fn free_license(hwid: String) -> LicenseData {
+    LicenseData {
+        plan: "FREE".into(),
+        key_masked: String::new(),
+        hwid,
+        activated_at: String::new(),
+        expires_at: 0,
+        days: 0,
+        signature: String::new(),
+        activation_proof: String::new(),
+        token: String::new(),
+    }
+}
+
+/// Запись с перепроверкой встроенного ключа: тариф, срок и подпись берутся из
+/// подписанного payload, поэтому правка полей license.json ничего не даёт.
+fn verify_license_record(data: LicenseData, now: u64) -> LicenseData {
+    let (plan, days, key_id) = match parse_license_key(&data.token) {
+        Ok(v) => v,
+        Err(_) => return free_license(data.hwid),
+    };
+    if plan != data.plan || days != data.days || !data.key_masked.ends_with(&key_id) {
+        return free_license(data.hwid);
+    }
+    let activated_at = activation_start(&key_id, &data.activated_at, now);
+    let expires_at = if days == 0 { 0 } else { activated_at.saturating_add(days as u64 * 86_400) };
+    if expires_at != 0 && now >= expires_at {
+        return free_license(data.hwid);
+    }
+    let mut d = data;
+    d.activated_at = format!("TS-{}", activated_at);
+    d.expires_at = expires_at;
+    d.signature = sign_license_record(&d.plan, &d.key_masked, &d.hwid, &d.activated_at, d.expires_at, d.days);
+    with_proof(d)
+}
+
+/// Копия для UI: полный ключ активации наружу не отдаём.
+fn public_license(mut d: LicenseData) -> LicenseData {
+    d.token.clear();
+    d
+}
+
 // Multi-round 128-bit keyed mixer with split XOR-masked constants (no plaintext secret strings in binary)
 fn keyed_mix_128(data: &[u8], domain: u64) -> [u64; 2] {
     let k0: u64 = 0x9E3779B97F4A7C15u64 ^ 0x3B1D5A08E2C49173u64;
@@ -1540,35 +1751,24 @@ fn const_time_eq(a: &str, b: &str) -> bool {
 
 fn read_license_file() -> LicenseData {
     let hwid = get_hwid();
-    let path = license_file_path();
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    if let Ok(raw) = fs::read_to_string(&path) {
+    let now = now_secs();
+    if let Ok(raw) = fs::read_to_string(license_file_path()) {
         if let Ok(data) = serde_json::from_str::<LicenseData>(&raw) {
             if (data.plan == "PLUS" || data.plan == "MAX") && data.hwid == hwid {
+                if !data.token.is_empty() {
+                    // v3: тариф и срок восстанавливаются из подписанного ключа,
+                    // поэтому правка полей license.json ничего не даёт.
+                    return verify_license_record(data, now);
+                }
+                // v2 (активации до появления поля token): локальная подпись записи.
                 let expected = sign_license_record(&data.plan, &data.key_masked, &data.hwid, &data.activated_at, data.expires_at, data.days);
-                if const_time_eq(&data.signature, &expected) {
-                    if data.expires_at == 0 || now < data.expires_at {
-                        let mut d = data;
-                        if d.activation_proof.is_empty() {
-                            let ts_num: u64 = d.activated_at.strip_prefix("TS-").and_then(|x| x.parse().ok()).unwrap_or(0);
-                            d.activation_proof = make_activation_proof(&d.key_masked, &d.hwid, ts_num, d.expires_at);
-                        }
-                        return d;
-                    }
+                if const_time_eq(&data.signature, &expected) && (data.expires_at == 0 || now < data.expires_at) {
+                    return with_proof(data);
                 }
             }
         }
     }
-    LicenseData {
-        plan: "FREE".into(),
-        key_masked: "".into(),
-        hwid,
-        activated_at: "".into(),
-        expires_at: 0,
-        days: 0,
-        signature: "".into(),
-        activation_proof: "".into(),
-    }
+    free_license(hwid)
 }
 
 fn plan_rank(p: &str) -> u8 {
@@ -1589,7 +1789,7 @@ fn require_plan(min_plan: &str) -> Result<(), String> {
 
 #[tauri::command]
 fn get_license_info() -> LicenseData {
-    read_license_file()
+    public_license(read_license_file())
 }
 
 #[tauri::command]
@@ -1601,86 +1801,23 @@ fn activate_license(key: String, state: tauri::State<AppState>) -> Result<Licens
         }
     }
 
-    let trimmed = key.trim();
-    let token = trimmed.strip_prefix("UZI1-").ok_or_else(|| {
+    let trimmed = key.trim().to_string();
+    let (plan, days, key_id) = parse_license_key(&trimmed).map_err(|e| {
         if let Ok(mut kf) = state.key_fails.lock() { *kf = (kf.0.saturating_add(1), now); }
-        "Неверный формат ключа. Используйте ключ вида UZI1-...".to_string()
+        e
     })?;
-
-    let raw = decode_b64url(token).filter(|b| b.len() == 72).ok_or_else(|| {
-        if let Ok(mut kf) = state.key_fails.lock() { *kf = (kf.0.saturating_add(1), now); }
-        "Повреждённый или неверный лицензионный ключ.".to_string()
-    })?;
-
-    let payload = &raw[0..8];
-    let sig_bytes: [u8; 64] = raw[8..72].try_into().map_err(|_| "Invalid signature length".to_string())?;
-    let vk = VerifyingKey::from_bytes(&UZI_ED25519_PUB).map_err(|e| e.to_string())?;
-    let sig = Signature::from_bytes(&sig_bytes);
-
-    let mut signed_msg = Vec::with_capacity(5 + 8);
-    signed_msg.extend_from_slice(b"UZI1:");
-    signed_msg.extend_from_slice(payload);
-
-    if vk.verify(&signed_msg, &sig).is_err() || payload[0] != 0x01 {
-        if let Ok(mut kf) = state.key_fails.lock() { *kf = (kf.0.saturating_add(1), now); }
-        return Err("Подпись лицензионного ключа недействительна.".to_string());
-    }
-
-    let plan = match payload[1] {
-        1 => "PLUS",
-        2 => "MAX",
-        _ => {
-            if let Ok(mut kf) = state.key_fails.lock() { *kf = (kf.0.saturating_add(1), now); }
-            return Err("Неизвестный тариф ключа.".to_string());
-        }
-    }.to_string();
 
     if let Ok(mut kf) = state.key_fails.lock() { *kf = (0, 0); }
 
-    let days = u16::from_be_bytes([payload[2], payload[3]]) as u32;
-    let key_id = format!("{:02X}{:02X}{:02X}{:02X}", payload[4], payload[5], payload[6], payload[7]);
     let term_lbl = if days == 0 { "LIFE".to_string() } else { format!("{}D", days) };
     let key_masked = format!("UZI1-{}-{}-{}", plan, term_lbl, key_id);
     let hwid = get_hwid();
-    let mut act_ts = now;
-    let mut expires_at = if days == 0 { 0 } else { now.saturating_add((days as u64) * 86400) };
-
-    if !LICENSE_SERVER_URL.contains("YOUR_SUBDOMAIN") {
-        let safe_key = trimmed.replace('"', "");
-        let safe_hwid = hwid.replace('"', "");
-        let ps = format!(
-            r#"[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$body = @{{ key = '{k}'; hwid = '{h}' }} | ConvertTo-Json -Compress
-try {{
-    $r = Invoke-RestMethod -Uri '{u}/api/activate' -Method Post -ContentType 'application/json' -Body $body -TimeoutSec 10
-    "OK|$($r.activated_at)|$($r.expires_at)"
-}} catch {{
-    $msg = $_.Exception.Message
-    try {{
-        $sr = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
-        $errJson = $sr.ReadToEnd() | ConvertFrom-Json
-        if ($errJson.error) {{ $msg = $errJson.error }}
-    }} catch {{}}
-    "ERR|$msg"
-}}"#,
-            k = safe_key,
-            h = safe_hwid,
-            u = LICENSE_SERVER_URL.trim_end_matches('/')
-        );
-        let resp = run_ps(&ps);
-        if let Some(err) = resp.strip_prefix("ERR|") {
-            return Err(err.trim().to_string());
-        } else if let Some(ok_rest) = resp.strip_prefix("OK|") {
-            let parts_ok: Vec<&str> = ok_rest.split('|').collect();
-            if let Some(a) = parts_ok.get(0).and_then(|s| s.trim().parse::<u64>().ok()) {
-                if a > 0 { act_ts = a; }
-            }
-            if let Some(e) = parts_ok.get(1).and_then(|s| s.trim().parse::<u64>().ok()) {
-                expires_at = e;
-            }
-        } else {
-            return Err("Не удалось подключиться к серверу активации. Проверьте интернет.".into());
-        }
+    // Срок отсчитывается от первого появления ключа на этой машине (HKLM),
+    // поэтому удаление license.json и повторная активация его не продлевают.
+    let act_ts = remember_first_seen(&key_id, now);
+    let expires_at = if days == 0 { 0 } else { act_ts.saturating_add((days as u64) * 86_400) };
+    if expires_at != 0 && now >= expires_at {
+        return Err("Срок действия этого ключа уже истёк.".to_string());
     }
 
     let activated_at = format!("TS-{}", act_ts);
@@ -1696,19 +1833,22 @@ try {{
         days,
         signature,
         activation_proof,
+        token: trimmed.clone(),
     };
 
     let json = serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?;
     fs::write(license_file_path(), json).map_err(|e| e.to_string())?;
     state.log(&format!("License activated: {} ({}).", plan, if days == 0 { "Lifetime".into() } else { format!("{} days", days) }));
-    Ok(data)
+    Ok(public_license(data))
 }
 
 #[tauri::command]
 fn deactivate_license(state: tauri::State<AppState>) -> LicenseData {
+    // Сам файл удаляем, но отметку first_seen в HKLM оставляем: иначе
+    // повторная активация того же ключа начинала бы срок заново.
     let _ = fs::remove_file(license_file_path());
     state.log("License deactivated (switched to FREE).");
-    read_license_file()
+    public_license(read_license_file())
 }
 #[derive(Serialize)]
 struct HomeTelemetry {
@@ -1902,6 +2042,10 @@ async fn set_tweak(id: String, enabled: bool, state: tauri::State<'_, AppState>)
     let id_c = id.clone();
     let wrote_ok = tauri::async_runtime::spawn_blocking(move || -> bool {
         let mut ok_flag = true;
+        if enabled {
+            // Страховка: перед самой первой правкой сохраняем исходные ветки реестра.
+            ensure_pre_tweak_backup();
+        }
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
         match id_c.as_str() {
@@ -2704,7 +2848,14 @@ fn main() {
             get_power_schemes, set_power_scheme, delete_power_scheme, restore_default_power,
             get_pci_devices, set_msi_mode, get_installed_apps, uninstall_app, install_winget_app, check_catalog_installed, scan_installed_games, apply_game_preset,
             scan_cleanup, run_cleanup, get_anticheat_info, open_buy_page,
-            get_app_version, check_update, install_update, restart_app, import_portable_data
+            get_app_version, check_update, install_update, restart_app, import_portable_data,
+            tweaks::get_vbs_state, tweaks::set_memory_integrity, tweaks::set_gamedvr,
+            tweaks::set_windowed_optimizations, tweaks::get_fso_list, tweaks::set_fso_for_exe,
+            tweaks::set_mpo_fix, tweaks::get_mmcss_profiles, tweaks::apply_mmcss_profile,
+            tweaks::purge_standby_list, tweaks::purge_shader_cache, tweaks::apply_usb_mouse_latency,
+            tweaks::apply_core_affinity, tweaks::get_cpu_topology,
+            tweaks::game_booster_tick, tweaks::set_game_booster,
+            tweaks::detect_rebar, tweaks::detect_xmp, tweaks::detect_refresh_rate
         ])
         .run(tauri::generate_context!())
         .expect("error while running Uzi");

@@ -43,7 +43,8 @@
           "Russian"
         ],
         "displayLanguageSelector": true
-      }
+      },
+      "minimumWebview2Version": "110.0.1587.63"
     }
   },
   "plugins": {
