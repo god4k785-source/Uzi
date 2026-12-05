@@ -1,1 +1,0 @@
-Place official AMI SCEWINx64.exe here or use Select SCEWINx64.exe inside Uzi.
